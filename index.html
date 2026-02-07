@@ -1,0 +1,641 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>SPIL – Engine DCBM Monitoring (Demo)</title>
+  <meta name="description" content="Demo dashboard monitoring data-driven condition-based maintenance (DCBM) untuk mesin kapal." />
+  <style>
+    :root{
+      --bg:#0b1220;
+      --card:#101a2e;
+      --card2:#0e172a;
+      --text:#e8eefc;
+      --muted:#9fb0d0;
+      --line:#23324f;
+      --ok:#4ade80;
+      --warn:#fbbf24;
+      --bad:#fb7185;
+      --accent:#60a5fa;
+      --shadow: 0 14px 30px rgba(0,0,0,.35);
+      --radius: 16px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      --sans: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family:var(--sans);
+      background: radial-gradient(1200px 800px at 30% -10%, rgba(96,165,250,.25), transparent 60%),
+                  radial-gradient(900px 600px at 90% 10%, rgba(74,222,128,.18), transparent 60%),
+                  var(--bg);
+      color:var(--text);
+    }
+    a{color:inherit}
+    header{
+      position:sticky; top:0; z-index:50;
+      backdrop-filter: blur(10px);
+      background: rgba(11,18,32,.75);
+      border-bottom: 1px solid rgba(35,50,79,.7);
+    }
+    .wrap{max-width:1200px; margin:0 auto; padding:18px 18px}
+    .topbar{
+      display:flex; gap:12px; align-items:center; justify-content:space-between; flex-wrap:wrap;
+    }
+    .brand{
+      display:flex; gap:12px; align-items:center;
+    }
+    .logo{
+      width:38px; height:38px; border-radius:12px;
+      background: linear-gradient(135deg, rgba(96,165,250,.9), rgba(74,222,128,.85));
+      box-shadow: var(--shadow);
+    }
+    h1{font-size:16px; margin:0}
+    .subtitle{font-size:12px; color:var(--muted); margin-top:2px}
+    .controls{
+      display:flex; gap:10px; align-items:center; flex-wrap:wrap;
+    }
+    select, button, input{
+      background: rgba(16,26,46,.9);
+      color: var(--text);
+      border: 1px solid rgba(35,50,79,.9);
+      border-radius: 12px;
+      padding: 10px 12px;
+      outline: none;
+    }
+    button{
+      cursor:pointer;
+      transition: transform .08s ease, border-color .2s ease;
+    }
+    button:hover{ transform: translateY(-1px); border-color: rgba(96,165,250,.8); }
+    button:active{ transform: translateY(0px); }
+    .grid{
+      display:grid;
+      grid-template-columns: 1.2fr .8fr;
+      gap:16px;
+      margin-top:16px;
+    }
+    @media (max-width: 980px){
+      .grid{grid-template-columns:1fr}
+    }
+    .row{
+      display:grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap:16px;
+      margin-top:16px;
+    }
+    @media (max-width: 980px){
+      .row{grid-template-columns: repeat(2, 1fr)}
+    }
+    @media (max-width: 520px){
+      .row{grid-template-columns: 1fr}
+    }
+    .card{
+      background: linear-gradient(180deg, rgba(16,26,46,.95), rgba(14,23,42,.92));
+      border: 1px solid rgba(35,50,79,.85);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 14px;
+    }
+    .card h2{
+      font-size: 13px;
+      margin: 0 0 8px 0;
+      color: var(--muted);
+      font-weight: 600;
+      letter-spacing: .2px;
+    }
+    .kpi{
+      display:flex; align-items:flex-end; justify-content:space-between; gap:10px;
+    }
+    .kpi .value{
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: .2px;
+    }
+    .kpi .tag{
+      font-size: 12px;
+      color: var(--muted);
+      padding: 6px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(35,50,79,.9);
+      background: rgba(11,18,32,.35);
+      white-space:nowrap;
+    }
+    .tag.ok{ border-color: rgba(74,222,128,.45); color: rgba(74,222,128,.95); }
+    .tag.warn{ border-color: rgba(251,191,36,.45); color: rgba(251,191,36,.95); }
+    .tag.bad{ border-color: rgba(251,113,133,.45); color: rgba(251,113,133,.95); }
+    .split{
+      display:grid; grid-template-columns: 1fr; gap:16px;
+    }
+    canvas{
+      width:100%; height:300px;
+      background: rgba(11,18,32,.35);
+      border: 1px solid rgba(35,50,79,.75);
+      border-radius: 14px;
+    }
+    .legend{
+      display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:10px;
+      color: var(--muted); font-size: 12px;
+    }
+    .dot{width:10px; height:10px; border-radius:999px; display:inline-block; margin-right:6px;}
+    .dot.blue{background:var(--accent)}
+    .dot.green{background:var(--ok)}
+    .dot.yellow{background:var(--warn)}
+    .dot.red{background:var(--bad)}
+    table{
+      width:100%;
+      border-collapse: collapse;
+      overflow:hidden;
+      border-radius: 14px;
+      border: 1px solid rgba(35,50,79,.75);
+      background: rgba(11,18,32,.35);
+    }
+    th, td{
+      padding: 10px 10px;
+      border-bottom: 1px solid rgba(35,50,79,.55);
+      font-size: 12px;
+      text-align:left;
+      vertical-align: middle;
+    }
+    th{color:var(--muted); font-weight:700}
+    tr:last-child td{border-bottom:none}
+    .pill{
+      font-size: 12px;
+      padding: 5px 9px;
+      border-radius: 999px;
+      border: 1px solid rgba(35,50,79,.85);
+      display:inline-flex; gap:6px; align-items:center;
+    }
+    .pill.ok{border-color: rgba(74,222,128,.45); color: rgba(74,222,128,.95);}
+    .pill.warn{border-color: rgba(251,191,36,.45); color: rgba(251,191,36,.95);}
+    .pill.bad{border-color: rgba(251,113,133,.45); color: rgba(251,113,133,.95);}
+    .mono{font-family:var(--mono)}
+    .footer{
+      margin: 18px 0 32px 0;
+      color: var(--muted);
+      font-size: 12px;
+      display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap;
+    }
+    .hint{
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.4;
+    }
+    .small{
+      font-size: 11px; color: var(--muted);
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <div class="wrap">
+      <div class="topbar">
+        <div class="brand">
+          <div class="logo" aria-hidden="true"></div>
+          <div>
+            <h1>DCBM Monitoring Dashboard (Demo)</h1>
+            <div class="subtitle">SPIL × ITS — Engine Condition, Anomaly, & RUL</div>
+          </div>
+        </div>
+
+        <div class="controls">
+          <label class="small">Vessel</label>
+          <select id="vesselSelect" title="Pilih kapal">
+            <option value="KM-SPIL-01">KM-SPIL-01</option>
+            <option value="KM-SPIL-02">KM-SPIL-02</option>
+          </select>
+
+          <label class="small">System</label>
+          <select id="systemSelect" title="Pilih sistem">
+            <option value="Main Engine">Main Engine</option>
+            <option value="Generator">Generator</option>
+          </select>
+
+          <button id="refreshBtn" title="Generate data demo baru">Refresh Demo Data</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- KPI ROW -->
+    <section class="row" aria-label="KPI">
+      <div class="card">
+        <h2>Health Index</h2>
+        <div class="kpi">
+          <div class="value" id="healthValue">—</div>
+          <div class="tag" id="healthTag">—</div>
+        </div>
+        <div class="hint">Indeks komposit (0–100) dari fitur operasional & kondisi. (Demo)</div>
+      </div>
+
+      <div class="card">
+        <h2>Anomaly Score</h2>
+        <div class="kpi">
+          <div class="value" id="anomValue">—</div>
+          <div class="tag" id="anomTag">—</div>
+        </div>
+        <div class="hint">Skor anomali (0–1) — makin tinggi makin abnormal.</div>
+      </div>
+
+      <div class="card">
+        <h2>Estimated RUL</h2>
+        <div class="kpi">
+          <div class="value"><span id="rulValue">—</span> <span class="small">days</span></div>
+          <div class="tag" id="rulTag">—</div>
+        </div>
+        <div class="hint">Estimasi sisa umur pakai komponen kritis (contoh).</div>
+      </div>
+
+      <div class="card">
+        <h2>Last Update</h2>
+        <div class="kpi">
+          <div class="value mono" id="tsValue">—</div>
+          <div class="tag ok">LIVE (DEMO)</div>
+        </div>
+        <div class="hint">Timestamp update terakhir (simulasi).</div>
+      </div>
+    </section>
+
+    <!-- MAIN GRID -->
+    <section class="grid" aria-label="Main content">
+      <div class="split">
+        <div class="card">
+          <h2>Trends (24h) — Load, Temp, Vibration</h2>
+          <canvas id="trendCanvas" width="1100" height="360"></canvas>
+          <div class="legend">
+            <span><span class="dot blue"></span>Load (%)</span>
+            <span><span class="dot green"></span>Temp (°C)</span>
+            <span><span class="dot yellow"></span>Vibration (mm/s)</span>
+            <span><span class="dot red"></span>Anomaly flag</span>
+          </div>
+          <div class="hint">Grafik dummy. Silakan ganti sumber data pada fungsi <span class="mono">getData()</span>.</div>
+        </div>
+
+        <div class="card">
+          <h2>Anomaly & Maintenance Log (Last 10)</h2>
+          <table aria-label="Anomaly log">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Type</th>
+                <th>Signal</th>
+                <th>Severity</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="logBody"></tbody>
+          </table>
+          <div class="hint" style="margin-top:10px">
+            Format log ini cocok untuk “human-in-the-loop”: crew memberi label <i>valid / false alarm</i>.
+          </div>
+        </div>
+      </div>
+
+      <div class="split">
+        <div class="card">
+          <h2>Component RUL Table</h2>
+          <table aria-label="RUL table">
+            <thead>
+              <tr>
+                <th>Component</th>
+                <th>RUL (days)</th>
+                <th>Confidence</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="rulBody"></tbody>
+          </table>
+          <div class="hint" style="margin-top:10px">
+            Untuk implementasi: mapping komponen ↔ sensor ↔ failure mode (FMEA).
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Notes</h2>
+          <div class="hint">
+            <ul>
+              <li>Dashboard ini <b>static</b> (cocok GitHub Pages).</li>
+              <li>Data sekarang <b>dummy</b>. Bisa diganti ke:
+                <ul>
+                  <li>File JSON di repo (commit periodic), atau</li>
+                  <li>API endpoint (CORS perlu diatur).</li>
+                </ul>
+              </li>
+              <li>Kalau mau “near real-time”, biasanya: ship → server → export JSON → GitHub (otomatis via Actions) → Pages.</li>
+            </ul>
+          </div>
+
+          <button id="downloadBtn" style="margin-top:12px; width:100%">
+            Download Demo Data (JSON)
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <div class="footer">
+      <div>© 2026 — DCBM Monitoring Demo (HTML Only)</div>
+      <div class="mono">Version: v0.1</div>
+    </div>
+  </main>
+
+<script>
+/**
+ * ===========================
+ * 1) Dummy Data Generator
+ * ===========================
+ * Ganti fungsi getData() ini ke data real:
+ * - fetch("data/latest.json")
+ * - atau fetch API endpoint
+ */
+function randn() { // approx normal
+  let u = 0, v = 0;
+  while (u === 0) u = Math.random();
+  while (v === 0) v = Math.random();
+  return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+}
+
+function clamp(x, lo, hi){ return Math.max(lo, Math.min(hi, x)); }
+
+function formatTime(d){
+  const pad = n => String(n).padStart(2,'0');
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function severityTag(sev){
+  if(sev === "LOW") return `<span class="pill ok">LOW</span>`;
+  if(sev === "MED") return `<span class="pill warn">MED</span>`;
+  return `<span class="pill bad">HIGH</span>`;
+}
+
+function statusPill(type){
+  if(type === "OK") return `<span class="pill ok">OK</span>`;
+  if(type === "WATCH") return `<span class="pill warn">WATCH</span>`;
+  return `<span class="pill bad">ALERT</span>`;
+}
+
+function getData(vessel, system){
+  // 24h @ 30-min resolution -> 48 points
+  const now = new Date();
+  const points = [];
+  let baseLoad = system === "Main Engine" ? 62 : 45;
+  let baseTemp = system === "Main Engine" ? 78 : 72;
+  let baseVib  = system === "Main Engine" ? 2.2 : 1.6;
+
+  // Vessel slight difference
+  if(vessel === "KM-SPIL-02"){ baseLoad += 3; baseTemp += 1; baseVib += 0.2; }
+
+  for(let i=47;i>=0;i--){
+    const t = new Date(now.getTime() - i*30*60*1000);
+    const daily = Math.sin((i/48)*Math.PI*2);
+    const load = clamp(baseLoad + 10*daily + 4*randn(), 0, 100);
+    const temp = clamp(baseTemp + 6*daily + 2*randn() + (load-50)*0.05, 40, 110);
+    const vib  = clamp(baseVib  + 0.6*daily + 0.25*randn() + Math.max(0,(temp-85))*0.03, 0.2, 8.0);
+
+    // simple anomaly rule for demo
+    const anomaly = (temp > 90 && vib > 3.2) || vib > 4.5;
+    points.push({ t, load, temp, vib, anomaly });
+  }
+
+  // KPI demo
+  const last = points[points.length-1];
+  const anomalyScore = clamp((last.vib/6) * 0.6 + (last.temp/110)*0.4 + (last.anomaly?0.25:0), 0, 1);
+
+  const healthIndex = clamp(
+    100
+    - (anomalyScore*55)
+    - Math.max(0,last.temp-85)*0.8
+    - Math.max(0,last.vib-2.5)*6,
+    0, 100
+  );
+
+  // RUL demo (days)
+  const rul = Math.round(clamp(120 - anomalyScore*140 - Math.max(0,last.vib-2.0)*10, 3, 180));
+
+  // Log demo
+  const log = [];
+  const logTypes = ["TEMP_SPIKE", "VIB_RISE", "LOAD_SWING", "SENSOR_GAP", "ALARM_EVENT"];
+  for(let k=0;k<10;k++){
+    const idx = points.length-1 - Math.floor(Math.random()*18);
+    const pt = points[idx];
+    const sev = pt.anomaly ? (Math.random()>0.6 ? "HIGH" : "MED") : (Math.random()>0.7 ? "MED" : "LOW");
+    const action = pt.anomaly ? "Review / Confirm" : "Monitor";
+    log.push({
+      time: formatTime(pt.t),
+      type: logTypes[Math.floor(Math.random()*logTypes.length)],
+      signal: pt.anomaly ? "Anomaly flagged" : "Outlier mild",
+      severity: sev,
+      action
+    });
+  }
+
+  // Component RUL table demo
+  const comps = [
+    { name: "Turbocharger", base: 90 },
+    { name: "Main Bearing", base: 120 },
+    { name: "Fuel Pump", base: 75 },
+    { name: "Cooling Circuit", base: 110 },
+    { name: "Lub Oil System", base: 105 }
+  ].map(c => {
+    const r = Math.round(clamp(c.base - anomalyScore*120 + randn()*7, 3, 180));
+    const conf = clamp(0.55 + (Math.random()*0.35) - anomalyScore*0.15, 0.35, 0.95);
+    let status = "OK";
+    if(r < 45) status = "ALERT";
+    else if(r < 75) status = "WATCH";
+    return { component:c.name, rul:r, confidence:conf, status };
+  });
+
+  return { now, vessel, system, points, healthIndex, anomalyScore, rul, log, comps };
+}
+
+/**
+ * ===========================
+ * 2) Simple Canvas Chart
+ * ===========================
+ */
+function drawTrends(canvas, series){
+  const ctx = canvas.getContext("2d");
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0,0,W,H);
+
+  // padding
+  const pad = {l:60, r:20, t:22, b:40};
+
+  // helpers
+  const x0 = pad.l, y0 = pad.t, x1 = W-pad.r, y1 = H-pad.b;
+
+  // draw grid
+  ctx.strokeStyle = "rgba(35,50,79,.6)";
+  ctx.lineWidth = 1;
+
+  for(let i=0;i<=5;i++){
+    const y = y0 + (y1-y0)*(i/5);
+    ctx.beginPath(); ctx.moveTo(x0,y); ctx.lineTo(x1,y); ctx.stroke();
+  }
+  for(let i=0;i<=6;i++){
+    const x = x0 + (x1-x0)*(i/6);
+    ctx.beginPath(); ctx.moveTo(x,y0); ctx.lineTo(x,y1); ctx.stroke();
+  }
+
+  // scales: normalize each to [0,1] but plot on same chart
+  const N = series.points.length;
+  const xs = i => x0 + (x1-x0)*(i/(N-1));
+
+  // map value to y for each metric
+  const mapY = (v, vmin, vmax) => y1 - (y1-y0)*((v - vmin)/(vmax - vmin));
+
+  // draw line
+  function drawLine(getVal, vmin, vmax, stroke){
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for(let i=0;i<N;i++){
+      const v = getVal(series.points[i]);
+      const x = xs(i);
+      const y = mapY(v, vmin, vmax);
+      if(i===0) ctx.moveTo(x,y);
+      else ctx.lineTo(x,y);
+    }
+    ctx.stroke();
+  }
+
+  // colors (hardcoded for clarity; can be CSS variables but canvas needs computed values)
+  drawLine(p => p.load, 0, 100, "rgba(96,165,250,.95)");   // blue
+  drawLine(p => p.temp, 40, 110, "rgba(74,222,128,.95)");  // green
+  drawLine(p => p.vib, 0, 8, "rgba(251,191,36,.95)");      // yellow
+
+  // anomaly markers
+  ctx.fillStyle = "rgba(251,113,133,.95)";
+  for(let i=0;i<N;i++){
+    if(series.points[i].anomaly){
+      const x = xs(i);
+      const y = mapY(series.points[i].vib, 0, 8);
+      ctx.beginPath();
+      ctx.arc(x, y, 4, 0, Math.PI*2);
+      ctx.fill();
+    }
+  }
+
+  // axis labels
+  ctx.fillStyle = "rgba(159,176,208,.95)";
+  ctx.font = "12px ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto";
+  ctx.fillText("24h window (30-min resolution)", x0, H-14);
+
+  // y-axis ticks (left) for LOAD 0-100
+  ctx.font = "12px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas";
+  for(let i=0;i<=5;i++){
+    const val = Math.round(100 - i*(100/5));
+    const y = y0 + (y1-y0)*(i/5);
+    ctx.fillText(String(val).padStart(3," "), 12, y+4);
+  }
+  ctx.font = "12px ui-sans-serif, system-ui";
+  ctx.fillText("Load scale (0–100) shown left; Temp/Vib normalized in plot.", x0, 14);
+}
+
+/**
+ * ===========================
+ * 3) Render UI
+ * ===========================
+ */
+function setTag(el, label, cls){
+  el.textContent = label;
+  el.className = "tag " + cls;
+}
+
+function render(data){
+  // KPIs
+  document.getElementById("healthValue").textContent = Math.round(data.healthIndex);
+  const h = data.healthIndex;
+  if(h >= 80) setTag(document.getElementById("healthTag"), "OK", "ok");
+  else if(h >= 60) setTag(document.getElementById("healthTag"), "WATCH", "warn");
+  else setTag(document.getElementById("healthTag"), "ALERT", "bad");
+
+  document.getElementById("anomValue").textContent = data.anomalyScore.toFixed(2);
+  const a = data.anomalyScore;
+  if(a < 0.35) setTag(document.getElementById("anomTag"), "LOW", "ok");
+  else if(a < 0.60) setTag(document.getElementById("anomTag"), "MED", "warn");
+  else setTag(document.getElementById("anomTag"), "HIGH", "bad");
+
+  document.getElementById("rulValue").textContent = data.rul;
+  if(data.rul >= 90) setTag(document.getElementById("rulTag"), "HEALTHY", "ok");
+  else if(data.rul >= 60) setTag(document.getElementById("rulTag"), "PLAN", "warn");
+  else setTag(document.getElementById("rulTag"), "URGENT", "bad");
+
+  const ts = data.now;
+  const pad = n => String(n).padStart(2,"0");
+  document.getElementById("tsValue").textContent = `${pad(ts.getHours())}:${pad(ts.getMinutes())}:${pad(ts.getSeconds())}`;
+
+  // Chart
+  drawTrends(document.getElementById("trendCanvas"), data);
+
+  // Log table
+  const logBody = document.getElementById("logBody");
+  logBody.innerHTML = data.log.map(item => `
+    <tr>
+      <td class="mono">${item.time}</td>
+      <td class="mono">${item.type}</td>
+      <td>${item.signal}</td>
+      <td>${severityTag(item.severity)}</td>
+      <td>${item.action}</td>
+    </tr>
+  `).join("");
+
+  // RUL table
+  const rulBody = document.getElementById("rulBody");
+  rulBody.innerHTML = data.comps.map(c => `
+    <tr>
+      <td>${c.component}</td>
+      <td class="mono">${c.rul}</td>
+      <td class="mono">${Math.round(c.confidence*100)}%</td>
+      <td>${statusPill(c.status)}</td>
+    </tr>
+  `).join("");
+}
+
+// Download JSON
+function downloadJSON(obj, filename){
+  const blob = new Blob([JSON.stringify(obj, null, 2)], {type:"application/json"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+// App state
+let currentData = null;
+
+function refresh(){
+  const vessel = document.getElementById("vesselSelect").value;
+  const system = document.getElementById("systemSelect").value;
+  currentData = getData(vessel, system);
+  render(currentData);
+}
+
+document.getElementById("refreshBtn").addEventListener("click", refresh);
+document.getElementById("vesselSelect").addEventListener("change", refresh);
+document.getElementById("systemSelect").addEventListener("change", refresh);
+document.getElementById("downloadBtn").addEventListener("click", () => {
+  if(!currentData) return;
+  downloadJSON(currentData, `dcbm_demo_${currentData.vessel}_${currentData.system.replaceAll(" ","_")}.json`);
+});
+
+// Auto refresh demo each 10s (optional). Comment if not needed.
+setInterval(() => {
+  // only update timestamp; keep chart stable unless you want fully live
+  if(currentData){
+    currentData.now = new Date();
+    document.getElementById("tsValue").textContent =
+      `${String(currentData.now.getHours()).padStart(2,"0")}:${String(currentData.now.getMinutes()).padStart(2,"0")}:${String(currentData.now.getSeconds()).padStart(2,"0")}`;
+  }
+}, 1000);
+
+// First render
+refresh();
+</script>
+</body>
+</html>
